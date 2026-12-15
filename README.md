@@ -25,6 +25,17 @@ Open [the local app](http://127.0.0.1:3000). No keys or database are required. L
 
 For a quick look at missing data, return to **Maple House**, opt in there with the same fictional cap and inspect **Willow Place**. Try the heart to vote, the comment bubble to discuss a home, or **Filters** to narrow the list. **Demo → Reset demo** restores the original household and removes this browser’s changes.
 
+### Try the map
+
+On **Maple House**, choose **Map & radius** (**Map** on narrow screens). Select **The Annex** for that neighborhood alone, then set **Radius** to **3 km**. The three fictional results are Linden House, Sage Studios and Parkview Terrace. Choose **Nearest first**, open a price pin for details, or choose **Show 3 listings** to return to the previous layout. Compare two cards to see distances side by side.
+
+- Choose an area from your household’s listings, the city center when recognized, or tap the map to drop a search pin. With the map focused, use the arrow keys to pan and **Enter** to set the center. Use **Shift** with the arrows for larger steps. Dragging and zooming only change the view. **Escape** closes the map panel and keeps the filter. Remove the filter chip or use **Reset area and radius** to clear it.
+- The slider runs from 0.5 to 20 km in 0.5 km steps. At zero, it returns to an exact neighborhood filter or all areas. A neighborhood radius uses the average position of its pinned listings as its center and includes nearby homes across neighborhood boundaries. For an unrecognized city, the initial view uses shared pins. Choose a specific point for a different center.
+- Under **Add listing → Add map pin**, choose a spot, enter latitude and longitude or paste a coordinate pair. If the city is missing from the local catalog or ambiguous, enter coordinates to start the first pin. A pin is optional. Use a nearby public landmark to avoid sharing an exact address. Unpinned listings, including older ones, remain searchable by neighborhood and are explicitly excluded from radius searches. Saved listings currently have no edit screen.
+- Distances use [great-circle calculations](lib/geo.ts) with full precision for inclusion and rounding for display. The radius circle is a local approximation on a Web Mercator map, which is limited to about 85 degrees latitude. Pins are entered by members. Travel times remain separate.
+
+**Map privacy.** Search centers, radii, panning and sorting stay in page memory. Saving a listing shares its optional coordinates with the household. Maps never request device location and do not read private preferences or affect the group verdict. The default map uses a bundled Toronto basemap and a pin grid elsewhere. **Online street map → Load streets** opts into requesting visible tiles for that open map from OpenStreetMap. The provider receives your IP address, the site origin and the approximate area visible on screen. The application sends no listing records, precise pin fields, search text, account details or preference data to the provider. Turn the layer off or close the map to end requests. If loading fails, the local view remains usable.
+
 ### Keyboard and small screens
 
 - Press **Tab** at the top for **Skip to main content**. Search by name or neighborhood. Remove one filter at a time, or use **Clear all**. Your comparison stays selected across filters.
@@ -38,7 +49,9 @@ Use a new, isolated Supabase project. A disposable [local Supabase stack](https:
 
 ### Migration
 
-Apply [the initial migration](supabase/migrations/20261215000100_households.sql) **once** as the trusted project database owner. It relies on Supabase’s built-in `auth.users`, `auth.uid()`, `anon` and `authenticated`. The local CLI applies files in `supabase/migrations` when it initializes an empty database. For a fresh project without the CLI, run the complete SQL file in the SQL editor. Check the migration history first to avoid reapplying it. Apply future migrations in filename order.
+As the trusted project database owner, apply [the initial migration](supabase/migrations/20261215000100_households.sql), then [the listing pin migration](supabase/migrations/20261215000200_listing_points.sql), each **once**. On a database that already has the initial schema, apply only the second migration. It adds a nullable coordinate pair with range checks and replaces the board projection and RPC in place. Existing rows retain their original JSON shape.
+
+The initial schema relies on Supabase’s built-in `auth.users`, `auth.uid()`, `anon` and `authenticated`. The local CLI applies files in `supabase/migrations` when it initializes an empty database. For a fresh project without the CLI, run both complete SQL files in the SQL editor. Check the migration history first to avoid reapplying it. Apply future migrations in filename order.
 
 Keep the public schema available to the Data API for the authenticated `public.household_api` function. Keep `household_private` out of exposed schemas. No seed SQL is needed. [Fictional listings](lib/seed.ts) exist only in the temporary demo. The test fixture in `tests/db-fixture.mjs` creates mock roles and identities only in an in-memory PostgreSQL instance. Never run that fixture against a Supabase project.
 
@@ -60,7 +73,7 @@ Set the Supabase Auth site URL to the same origin and [allow the exact redirect]
 
 | Area | Responsibility |
 | --- | --- |
-| [App and components](app/workspace.tsx) | Public entry, onboarding, household switcher, forms, grid/list, search, filters, favorites and comparison of two or three homes. **Refresh** reads changes from other members. |
+| [App and components](app/workspace.tsx) | Public entry, onboarding, household switcher, forms, grid/list, [map view](components/area-panel.tsx), search, filters, favorites and comparison of two or three homes. **Refresh** reads changes from other members. |
 | [Auth routes](app/api/auth/route.ts) | Server-side Supabase client, HttpOnly SameSite cookies, secure cookies on HTTPS, confirmation callback and local sign-out. No admin key. |
 | [Household service](lib/server/household.ts) | Verifies the caller with Supabase Auth, checks membership, owner actions and nested IDs, then forwards the user’s own JWT. Responses are explicitly allowlisted. |
 | [HTTP and validation](lib/server/http.ts) | Same-origin JSON POST, 32 KiB body limit, strict [command schemas](lib/validation.ts), static errors and private no-store responses. No request-body or preference logging. |
@@ -73,7 +86,7 @@ Owner-generated invitations use 32 random bytes and expire after 168 hours. A li
 
 ### Privacy and group fit
 
-- **Shared** — Members see the links, prices, room costs, submitted commute estimates, names, comments and who voted with a heart. A single heart puts a listing in shared favorites. Comments are visible to the entire household.
+- **Shared** — Members see the links, optional listing pins, prices, room costs, submitted commute estimates, names, comments and who voted with a heart. A single heart puts a listing in shared favorites. Comments are visible to the entire household.
 - **Private** — Each member writes a rent cap in the household currency, minimum beds and baths, furnished requirement and optional maximum commute. Values travel in the save request. They are excluded from API responses, including the author’s own response. The UI shows only the viewer’s saved and consent flags. Replace the full form to change values, or delete preferences to withdraw. Private entries are stored in Postgres and remain accessible to trusted database administrators.
 - **Off by default** — At least two members and unanimous, explicit consent are required, regardless of group size. Missing or opted-out preferences give the same shared-facts view. A membership change resets consent. An existing page is a snapshot until refreshed.
 - **Missing information** — When enabled, a different currency, an unknown bed, bath, furnishing or commute field, a missing or partial room split, or fewer beds than room prices prevents a match. Room prices must sum to total rent with one price per household member.
@@ -98,9 +111,9 @@ npm run test:smoke
 npm audit
 ```
 
-- `npm test` runs the real migration in PGlite with stubbed Supabase identity primitives. It covers permissions, raw table grants and RLS, private values, invite lifetime, invalid calls, fit, the service boundary, demo isolation and filters.
-- `npm run test:ui` starts the production build on loopback port **3737** with account configuration disabled. Install Chromium once via `npx playwright install chromium` or use an installed Chrome with `PLAYWRIGHT_CHANNEL=chrome npm run test:ui`.
-- `npm run test:smoke` starts Next dev on **3636** and a loopback Supabase HTTP simulation backed by the SQL migration. Stop any other Next dev process in this checkout first. For two separate browser sessions, use `PLAYWRIGHT_CHANNEL=chrome SMOKE_BROWSER=1 npm run test:smoke`. This uses invented accounts and a simulated confirmation. No live credentials are used.
+- `npm test` runs both migrations in PGlite with stubbed Supabase identity primitives. It covers permissions, raw table grants and RLS, private values, invite lifetime, invalid calls, fit, the service boundary, demo isolation, area filtering, distance boundaries, projection and city lookup.
+- `npm run test:ui` starts the production build on loopback port **3737** with account configuration disabled. Map tests intercept online tiles for both success and failure and exercise keyboard controls and simulated touch input. Install Chromium once via `npx playwright install chromium` or use an installed Chrome with `PLAYWRIGHT_CHANNEL=chrome npm run test:ui`.
+- `npm run test:smoke` starts Next dev on **3636** and a loopback Supabase HTTP simulation backed by the SQL migrations. Stop any other Next dev process in this checkout first. For two separate browser sessions, use `PLAYWRIGHT_CHANNEL=chrome SMOKE_BROWSER=1 npm run test:smoke`. This uses invented accounts and a simulated confirmation. No live credentials are used.
 - For a local production preview use `npm run build` then `npm start -- --hostname 127.0.0.1`. Test results against local fixtures do not establish that a hosted project’s grants, provider settings, refresh flow or mail delivery are correct.
 
 ## Public-launch checklist
@@ -111,7 +124,12 @@ npm audit
 - [ ] Disable request body capture, SQL bind-parameter logging, debug traces and analytics that could record preferences, session cookies, callbacks or invitations. Verify redaction at the proxy, hosting, database and monitoring layers. Audit privileged access.
 - [ ] Decide the retention, backup, deletion and owner-transfer policy. Test restore and account deletion in a disposable project. Explain consent and inference to users.
 - [ ] Replace the demo’s process memory with an isolated expiring store or route sessions consistently if using multiple replicas. Recheck browser accessibility, mobile flows, dependency advisories and security headers.
+- [ ] Verify keyboard, touch, screen reader and map contrast on target devices. Review [OpenStreetMap tile usage](https://operations.osmfoundation.org/policies/tiles/), attribution, privacy disclosure and expected traffic. Arrange suitable tile hosting for production load and test the offline fallback.
 
 ### Assets
+
+The [offline basemap](public/toronto.svg) uses simplified road, green space and water geometry. Contains information licensed under the [Open Government Licence – Toronto](https://www.toronto.ca/city-government/data-research-maps/open-data/open-data-licence/). See [source datasets and credits](public/toronto.txt). The optional online street layer is © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright).
+
+The [local city lookup](lib/places.json) uses normalized place names, country codes, region names and approximate map points from [Natural Earth populated places](https://www.naturalearthdata.com/downloads/10m-cultural-vectors/10m-populated-places/) at 1:10m, version 5.1.2, plus an approximate [Stockport](https://www.data.gov.uk/dataset/4bd026dd-c257-40b6-a766-0bac8e8fded7/town-centre-area1) demo center. City coverage is partial. The catalog loads on demand from this app.
 
 The neighborhood illustration is original generated artwork. The eight local [Unsplash](https://unsplash.com/license) interior photos are for the fictional examples only. Sources are [Linden](https://images.unsplash.com/photo-1600210492486-724fe5c67fb0), [Canvas](https://images.unsplash.com/photo-1536376072261-38c75010e6c9), [Cedar](https://images.unsplash.com/photo-1600210492493-0946911123ea), [Willow](https://images.unsplash.com/photo-1560185007-cde436f6a4d0), [Sage](https://images.unsplash.com/photo-1502672260266-1c1ef2d93688), [Parkview](https://images.unsplash.com/photo-1600607687939-ce8a6c25118c), [Birch](https://images.unsplash.com/photo-1493809842364-78817add7ffb) and [Juniper](https://images.unsplash.com/photo-1522708323590-d24dbb6b0267). Fonts and icons are bundled locally.

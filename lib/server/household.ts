@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto'
 import { z } from 'zod'
 import type { Action, Result } from '../types'
-import { parseCommand } from '../validation'
+import { parseCommand, pointSchema } from '../validation'
 import { PublicError } from './http'
 
 // The RPC runs with the same authenticated user's JWT as getUser(). No admin key.
@@ -29,6 +29,7 @@ const board = z.object({
       createdAt: z.string(),
       title: z.string(),
       area: z.string(),
+      point: z.object(pointSchema.shape).optional(),
       url: z.string(),
       currency: z.string(),
       rent: z.number(),

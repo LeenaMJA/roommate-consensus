@@ -605,6 +605,7 @@ export default function Workspace({ configured }: { configured: boolean }) {
               )}
               {panel === 'add' && (
                 <NewListing
+                  board={board}
                   example={demo ? (board.listings.length % 2 === 0 ? 'juniper' : 'birch') : undefined}
                   currency={h.currency}
                   submit={(listing) =>

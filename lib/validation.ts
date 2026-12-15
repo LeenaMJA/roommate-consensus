@@ -34,10 +34,15 @@ const url = z
     }
   })
 const displayName = label(40)
+export const pointSchema = z.strictObject({
+  lat: z.number().min(-90).max(90),
+  lng: z.number().min(-180).max(180),
+})
 export const listingSchema = z
   .strictObject({
     title: label(100),
     area: label(100),
+    point: pointSchema.optional(),
     url,
     rent: money,
     currency,

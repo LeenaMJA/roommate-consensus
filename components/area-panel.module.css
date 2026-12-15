@@ -1,0 +1,203 @@
+.panel {
+  grid-area: map;
+  position: sticky;
+  top: 16px;
+  align-self: start;
+  min-width: 0;
+  scroll-margin-block: 16px;
+}
+.controls {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 16px;
+  background: white;
+  border-radius: 38px;
+  border: 1px solid #dce2df;
+  padding: 8px 14px 8px 22px;
+  margin-bottom: 14px;
+  box-shadow: 0 2px 7px #192d2910;
+}
+.where {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 46px;
+}
+.where > svg:first-child {
+  color: var(--green);
+}
+.where > span {
+  flex: 1;
+  min-width: 0;
+}
+.where span span {
+  display: block;
+  font-size: 14px;
+  line-height: 1.5;
+  font-weight: 620;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.where strong,
+.radius span {
+  font-size: 12px;
+  font-weight: 650;
+  color: var(--muted);
+}
+.where select {
+  position: absolute;
+  opacity: 0;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  font-size: 16px;
+  cursor: pointer;
+}
+.where:has(:focus-visible) {
+  border-radius: 13px;
+  outline: 3px solid var(--green);
+  outline-offset: 4px;
+}
+.radius {
+  border-left: 1px solid var(--line);
+  padding-left: 18px;
+  min-width: 0;
+  display: flex;
+  justify-content: center;
+  flex-direction: column;
+  height: 46px;
+  padding-top: 4px;
+}
+.radius span {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+}
+.radius strong {
+  font-weight: 750;
+  font-size: 14px;
+  color: var(--dark);
+}
+.radius input {
+  margin: 0;
+  width: 100%;
+  height: 28px;
+  accent-color: var(--green);
+  cursor: pointer;
+}
+.reset {
+  color: var(--green);
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  background: var(--mist);
+}
+.reset[aria-disabled='true'] {
+  background: #f6f7f6;
+  color: var(--muted);
+  cursor: default;
+}
+.summary {
+  display: flex;
+  margin-top: 12px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.summary p,
+.placeholder p {
+  font-size: 13px;
+}
+.done {
+  background: var(--ink);
+  color: white;
+  border-radius: 28px;
+  padding: 0 18px;
+  font-size: 14px;
+  white-space: nowrap;
+  height: 44px;
+}
+.done:hover {
+  background: var(--green);
+  color: white;
+}
+.placeholder {
+  text-align: center;
+  border-radius: 16px;
+  padding: 38px 24px;
+  background: #f3f8f6;
+}
+.placeholder strong {
+  display: block;
+  margin-block: 7px;
+}
+@media (max-width: 960px) {
+  .controls {
+    padding-inline: 14px 9px;
+    gap: 10px;
+  }
+  .where {
+    gap: 6px;
+  }
+  .radius {
+    padding-left: 10px;
+  }
+}
+@media (max-width: 820px) {
+  .panel {
+    position: static;
+    width: 100%;
+  }
+}
+@media (max-width: 490px) {
+  .summary {
+    flex-direction: column;
+    gap: 8px;
+    text-align: center;
+  }
+  .summary p {
+    font-size: 12px;
+  }
+  .radius span {
+    font-size: 11px;
+  }
+  .radius strong {
+    font-size: 12px;
+  }
+  .where svg:first-child {
+    display: none;
+  }
+  .controls {
+    gap: 8px;
+    padding-block: 6px;
+    margin-bottom: 10px;
+  }
+  .where span span {
+    font-size: 13px;
+  }
+  .radius {
+    padding-left: 7px;
+  }
+  .reset {
+    width: 35px;
+    height: 35px;
+  }
+}
+.radius:has(input:focus-visible) {
+  border-radius: 12px;
+  outline: 3px solid var(--green);
+  outline-offset: 4px;
+}
+.radius input:focus-visible {
+  box-shadow: none;
+  outline: none;
+}
+@media (forced-colors: active) {
+  .where:has(:focus-visible),
+  .radius:has(input:focus-visible) {
+    outline: 3px solid Highlight;
+  }
+}

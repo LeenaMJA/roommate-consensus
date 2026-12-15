@@ -14,6 +14,7 @@ import {
   HousePlus,
   LayoutGrid,
   List,
+  Map as MapIcon,
   MapPin,
   MessageCircle,
   Plus,
@@ -23,6 +24,8 @@ import {
 } from 'lucide-react'
 import type { Board, Listing, Member } from '../lib/types'
 import { emptyFilters, fitLabels, money, selectListings, type Filters } from '../lib/listings'
+import { AreaPanel } from './area-panel'
+import { distanceKm, distanceLabel, everywhere, inArea, type AreaFilter, type Circle } from '../lib/geo'
 import { Avatar, Modal, Photo } from './common'
 
 export type Tab = 'Listings' | 'Favorites' | 'Choose' | 'Compare'
@@ -172,6 +175,7 @@ const sorting = {
   rent: 'Lowest rent',
   commute: 'Shortest commute',
   popular: 'Most liked',
+  distance: 'Nearest first',
 }
 const layouts = [
   ['grid', LayoutGrid],
@@ -201,10 +205,32 @@ export function Listings(props: ListingProps) {
   const [sort, setSort] = useState<keyof typeof sorting>('newest')
   const [layout, setLayout] = useState('grid')
   const [filtering, setFiltering] = useState(false)
-  const items = selectListings(board.listings, search, filters, sort, tab === 'Favorites')
+  const [mapOpen, setMapOpen] = useState(false)
+  const [areaFilter, setAreaFilter] = useState<AreaFilter>(everywhere)
+  const [highlight, setHighlight] = useState('')
+  const mapButton = useRef<HTMLButtonElement>(null)
+  const { circle, area } = areaFilter
+  const areaLabel = circle ? circle.km + ' km from ' + circle.label : area
+  const currentSort = sort === 'distance' && !circle ? 'newest' : sort
+  const candidates = selectListings(board.listings, search, filters, currentSort, tab === 'Favorites')
+  const items = candidates.filter((l) => inArea(l, areaFilter))
+  if (currentSort === 'distance' && circle) {
+    // Radius filtering has already removed homes without a pin.
+    items.sort((a, b) => distanceKm(circle.center, a.point!) - distanceKm(circle.center, b.point!))
+  }
+  const unpinned = (circle ? candidates : items).filter((l) => !l.point).length
+  function changeArea(next: AreaFilter) {
+    if (!next.circle && sort === 'distance') setSort('newest')
+    setAreaFilter(next)
+  }
+  function closeMap() {
+    setMapOpen(false)
+    setHighlight('')
+    mapButton.current?.focus()
+  }
   const currencies = Array.from(new Set(board.listings.map((l) => l.currency)))
   const active = appliedFilters(filters)
-  const filteringResults = !!(active.length || search.trim())
+  const filteringResults = !!(active.length || search.trim() || areaLabel)
   const picks = selected
     .map((id) => board.listings.find((l) => l.id === id))
     .filter((l): l is Listing => !!l)
@@ -251,6 +277,7 @@ export function Listings(props: ListingProps) {
   }, [busy])
 
   function clear() {
+    changeArea(everywhere)
     setFilters(emptyFilters)
     setSearch('')
     searchBox.current?.focus()
@@ -278,7 +305,8 @@ export function Listings(props: ListingProps) {
     }
   }, [picks.length])
   const remove = (id: string) => selected.filter((other) => other !== id)
-  if (tab === 'Compare' && picks.length >= 2) return <Comparison {...props} picks={picks} />
+  if (tab === 'Compare' && picks.length >= 2)
+    return <Comparison {...props} circle={circle} picks={picks} />
   return (
     <section aria-label={tab === 'Choose' ? 'Choose listings' : tab}>
       {tab === 'Listings' ? (
@@ -313,39 +341,65 @@ export function Listings(props: ListingProps) {
           />
         </div>
         <button
+          ref={mapButton}
+          className={'control map-toggle' + (mapOpen || areaLabel ? ' chosen' : '')}
+          aria-expanded={mapOpen}
+          aria-controls={mapOpen ? 'area-panel' : undefined}
+          aria-label="Map and radius"
+          onClick={() => (mapOpen ? closeMap() : setMapOpen(true))}
+        >
+          <MapIcon size={18} aria-hidden />
+          <span>
+            Map<span className="map-suffix"> &amp; radius</span>
+          </span>
+        </button>
+        <button
           className={'control filter' + (active.length ? ' chosen' : '')}
           aria-haspopup="dialog"
           onClick={() => setFiltering(true)}
         >
           <SlidersHorizontal />
-          Filters{!!active.length && <span className="count">{active.length}</span>}
+          <span className="filters-label">Filters</span>
+          {!!active.length && <span className="count">{active.length}</span>}
         </button>
         <div className="stretch" />
         <div className="control sort">
           <ArrowUpDown />
-          <span className="sort-label">{sorting[sort]}</span>
+          <span className="sort-label">{sorting[currentSort]}</span>
           <span className="compact-sort">
-            {{ newest: 'Newest', rent: 'Rent', commute: 'Time', popular: 'Likes' }[sort]}
+            {
+              { newest: 'Newest', rent: 'Rent', commute: 'Time', popular: 'Likes', distance: 'Nearest' }[
+                currentSort
+              ]
+            }
           </span>
           <ChevronDown size={15} />
           <select
             aria-label="Sort listings"
-            value={sort}
+            value={currentSort}
             onChange={(e) => setSort(e.target.value as keyof typeof sorting)}
           >
-            {Object.entries(sorting).map(([key, value]) => (
-              <option key={key} value={key}>
-                {value}
-              </option>
-            ))}
+            {Object.entries(sorting)
+              .filter(([key]) => key !== 'distance' || !!circle)
+              .map(([key, value]) => (
+                <option key={key} value={key}>
+                  {value}
+                </option>
+              ))}
           </select>
         </div>
         <div className="view-switch" role="group" aria-label="Listing layout">
           {layouts.map(([id, Icon]) => (
             <button
               key={id}
-              onClick={() => setLayout(id)}
-              aria-pressed={id === layout}
+              onClick={() => {
+                setLayout(id)
+                if (mapOpen) {
+                  setMapOpen(false)
+                  setHighlight('')
+                }
+              }}
+              aria-pressed={!mapOpen && id === layout}
               aria-label={id + ' view'}
             >
               <Icon size={18} />
@@ -373,6 +427,20 @@ export function Listings(props: ListingProps) {
           {count}
           {filteringResults ? ' found' : ''}
         </span>
+        {areaLabel && (
+          <button
+            className="filter-chip area-chip"
+            aria-label={'Remove filter ' + areaLabel}
+            onClick={() => {
+              changeArea(everywhere)
+              mapButton.current?.focus()
+            }}
+          >
+            <MapPin size={14} />
+            {areaLabel}
+            <X size={14} />
+          </button>
+        )}
         {active.map(({ key, label }) => (
           <button
             className="filter-chip"
@@ -402,157 +470,207 @@ export function Listings(props: ListingProps) {
           ? picks.map((l) => l.title).join(', ') + '. ' + instruction
           : 'No listings selected for comparison.'}
       </div>
-      <div ref={cards} className={'listings ' + layout}>
-        {items.map((l, index) => {
-          const liked = l.favorites.includes(userId)
-          const checked = selected.includes(l.id)
-          const limited = !checked && maxed
-          return (
-            <article
-              key={l.id}
-              className={'card' + (checked ? ' selected' : '')}
-              aria-labelledby={'listing-' + l.id}
-            >
-              <div className="image-box">
-                <div className="photo" aria-hidden="true">
-                  <Photo listing={l} demo={demo} />
-                </div>
-                <button
-                  className="heart"
-                  aria-label={'Favorite ' + l.title}
-                  aria-pressed={liked}
-                  aria-disabled={busy}
-                  onClick={() => {
-                    if (busy) return
-                    changedFavorite.current = index
-                    favorite(l)
+      {(circle || mapOpen) && unpinned > 0 && (
+        <p className="currency-note" role="status">
+          {unpinned} {unpinned === 1 ? 'listing has' : 'listings have'} no pin.
+          {circle ? ' Hidden from radius results.' : ' Only pinned homes appear on the map.'}
+        </p>
+      )}
+      <div className={mapOpen ? 'map-layout' : undefined}>
+        {mapOpen && (
+          <AreaPanel
+            board={board}
+            items={items}
+            filter={areaFilter}
+            setFilter={changeArea}
+            close={closeMap}
+            detail={detail}
+            highlight={highlight}
+            onHighlight={setHighlight}
+          />
+        )}
+        <div className="listing-results">
+          <div ref={cards} className={'listings ' + (mapOpen ? 'list' : layout)}>
+            {items.map((l, index) => {
+              const liked = l.favorites.includes(userId)
+              const checked = selected.includes(l.id)
+              const limited = !checked && maxed
+              return (
+                <article
+                  key={l.id}
+                  className={'card' + (checked ? ' selected' : '')}
+                  aria-labelledby={'listing-' + l.id}
+                  data-highlight={mapOpen && highlight === l.id}
+                  onMouseEnter={() => {
+                    if (mapOpen) setHighlight(l.id)
+                  }}
+                  onMouseLeave={() => {
+                    if (mapOpen) setHighlight('')
+                  }}
+                  onFocus={() => {
+                    if (mapOpen) setHighlight(l.id)
+                  }}
+                  onBlur={() => {
+                    if (mapOpen) setHighlight('')
                   }}
                 >
-                  <Heart size={20} fill={liked ? 'currentColor' : 'none'} />
-                </button>
-              </div>
-              <div className="card-info">
-                <div className="split card-top">
-                  <h3 id={'listing-' + l.id}>
-                    <button aria-haspopup="dialog" onClick={() => detail(l)}>
-                      {l.title}
-                    </button>
-                  </h3>
-                  <div className="price">
-                    <strong>{money(l.rent, l.currency)}</strong>
-                    <span>
-                      {l.currency !== board.household.currency || currencies.length > 1
-                        ? ' ' + l.currency
-                        : ''}
-                      /mo
-                    </span>
-                  </div>
-                </div>
-                <div className="address">
-                  <MapPin size={15} />
-                  {l.area}
-                </div>
-                <div className="stats">
-                  <span>
-                    <BedDouble />
-                    {l.beds === null ? 'Beds unknown' : l.beds + (l.beds === 1 ? ' bed' : ' beds')}
-                  </span>
-                  <span>
-                    <Bath />
-                    {l.baths === null ? 'Baths unknown' : l.baths + (l.baths === 1 ? ' bath' : ' baths')}
-                  </span>
-                  <span title="Submitted commute estimate">
-                    <BusFront />
-                    {l.commute === null ? (
-                      'Commute unknown'
-                    ) : (
-                      <>
-                        <i className="sr-only">Estimated commute </i>
-                        {duration(l)}
-                      </>
-                    )}
-                  </span>
-                </div>
-                {l.fit !== 'off' && <span className={'fit ' + l.fit}>{fitLabels[l.fit]}</span>}
-                <div className="card-bottom split">
-                  <label
-                    className="tick"
-                    title={limited ? 'Remove a selected listing to choose another' : undefined}
-                  >
-                    <input
-                      type="checkbox"
-                      checked={checked}
-                      disabled={limited}
-                      aria-label={'Compare ' + l.title}
-                      aria-describedby={limited ? 'selection-status' : undefined}
-                      onChange={() => select(checked ? remove(l.id) : [...selected, l.id])}
-                    />
-                    Compare
-                  </label>
-                  {checked && picks.length >= 2 && (
-                    <button className="skip-link card-skip" onClick={() => go('Compare')}>
-                      Open comparison
-                    </button>
-                  )}
-                  <div className="row">
-                    <Byline listing={l} board={board} />
+                  <div className="image-box">
+                    <div className="photo" aria-hidden="true">
+                      <Photo listing={l} demo={demo} />
+                    </div>
                     <button
-                      aria-haspopup="dialog"
-                      aria-label={'Comments on ' + l.title}
-                      aria-describedby={'comments-' + l.id}
-                      className="comment-count"
-                      onClick={() => detail(l, true)}
+                      className="heart"
+                      aria-label={'Favorite ' + l.title}
+                      aria-pressed={liked}
+                      aria-disabled={busy}
+                      onClick={() => {
+                        if (busy) return
+                        changedFavorite.current = index
+                        favorite(l)
+                      }}
                     >
-                      <MessageCircle size={17} />
-                      <span id={'comments-' + l.id}>
-                        {l.comments.length}
-                        <span className="sr-only">
-                          {l.comments.length === 1 ? ' comment' : ' comments'}
-                        </span>
-                      </span>
+                      <Heart size={20} fill={liked ? 'currentColor' : 'none'} />
                     </button>
                   </div>
-                </div>
-              </div>
-            </article>
-          )
-        })}
-      </div>
-      {!items.length && (
-        <div className="empty">
-          {emptyFavorites && !emptyBoard ? <Heart /> : filteringResults ? <Search /> : <HousePlus />}
-          <h2>
-            {emptyBoard
-              ? 'Add your first listing'
-              : emptyFavorites
-                ? 'No favorites yet'
-                : 'No matching listings'}
-          </h2>
-          <p>
-            {emptyBoard
-              ? 'Paste a link and fill in what you know. Add two homes to start comparing.'
-              : emptyFavorites
-                ? 'Use the heart on any listing to save it for your household.'
-                : 'Try another name or neighborhood, or clear your search and filters.'}
-            {filteringResults && !!picks.length && ' Your selections are still available.'}
-          </p>
-          <button
-            className="control"
-            onClick={
-              emptyBoard
-                ? add
-                : emptyFavorites
-                  ? () => {
-                      clear()
-                      go('Listings')
-                    }
-                  : clear
-            }
-          >
-            {emptyBoard ? 'Add a listing' : emptyFavorites ? 'See listings' : 'Reset search and filters'}
-          </button>
+                  <div className="card-info">
+                    <div className="split card-top">
+                      <h3 id={'listing-' + l.id}>
+                        <button aria-haspopup="dialog" onClick={() => detail(l)}>
+                          {l.title}
+                        </button>
+                      </h3>
+                      <div className="price">
+                        <strong>{money(l.rent, l.currency)}</strong>
+                        <span>
+                          {l.currency !== board.household.currency || currencies.length > 1
+                            ? ' ' + l.currency
+                            : ''}
+                          /mo
+                        </span>
+                      </div>
+                    </div>
+                    <div className="address">
+                      <MapPin size={15} />
+                      <span>
+                        {l.area}
+                        {circle
+                          ? ' · ' + distanceLabel(circle.center, l.point)
+                          : mapOpen && !l.point
+                            ? ' · No pin'
+                            : ''}
+                      </span>
+                    </div>
+                    <div className="stats">
+                      <span>
+                        <BedDouble />
+                        {l.beds === null ? 'Beds unknown' : l.beds + (l.beds === 1 ? ' bed' : ' beds')}
+                      </span>
+                      <span>
+                        <Bath />
+                        {l.baths === null
+                          ? 'Baths unknown'
+                          : l.baths + (l.baths === 1 ? ' bath' : ' baths')}
+                      </span>
+                      <span title="Submitted commute estimate">
+                        <BusFront />
+                        {l.commute === null ? (
+                          'Commute unknown'
+                        ) : (
+                          <>
+                            <i className="sr-only">Estimated commute </i>
+                            {duration(l)}
+                          </>
+                        )}
+                      </span>
+                    </div>
+                    {l.fit !== 'off' && <span className={'fit ' + l.fit}>{fitLabels[l.fit]}</span>}
+                    <div className="card-bottom split">
+                      <label
+                        className="tick"
+                        title={limited ? 'Remove a selected listing to choose another' : undefined}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          disabled={limited}
+                          aria-label={'Compare ' + l.title}
+                          aria-describedby={limited ? 'selection-status' : undefined}
+                          onChange={() => select(checked ? remove(l.id) : [...selected, l.id])}
+                        />
+                        Compare
+                      </label>
+                      {checked && picks.length >= 2 && (
+                        <button className="skip-link card-skip" onClick={() => go('Compare')}>
+                          Open comparison
+                        </button>
+                      )}
+                      <div className="row">
+                        <Byline listing={l} board={board} />
+                        <button
+                          aria-haspopup="dialog"
+                          aria-label={'Comments on ' + l.title}
+                          aria-describedby={'comments-' + l.id}
+                          className="comment-count"
+                          onClick={() => detail(l, true)}
+                        >
+                          <MessageCircle size={17} />
+                          <span id={'comments-' + l.id}>
+                            {l.comments.length}
+                            <span className="sr-only">
+                              {l.comments.length === 1 ? ' comment' : ' comments'}
+                            </span>
+                          </span>
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                </article>
+              )
+            })}
+          </div>
+          {!items.length && (
+            <div className="empty">
+              {emptyFavorites && !emptyBoard ? <Heart /> : filteringResults ? <Search /> : <HousePlus />}
+              <h2>
+                {emptyBoard
+                  ? 'Add your first listing'
+                  : emptyFavorites
+                    ? 'No favorites yet'
+                    : 'No matching listings'}
+              </h2>
+              <p>
+                {emptyBoard
+                  ? 'Paste a link and fill in what you know. Add two homes to start comparing.'
+                  : emptyFavorites
+                    ? 'Use the heart on any listing to save it for your household.'
+                    : circle
+                      ? 'Widen the radius or move the center to see more homes.'
+                      : 'Try another name or neighborhood, or clear your search and filters.'}
+                {filteringResults && !!picks.length && ' Your selections are still available.'}
+              </p>
+              <button
+                className="control"
+                onClick={
+                  emptyBoard
+                    ? add
+                    : emptyFavorites
+                      ? () => {
+                          clear()
+                          go('Listings')
+                        }
+                      : clear
+                }
+              >
+                {emptyBoard
+                  ? 'Add a listing'
+                  : emptyFavorites
+                    ? 'See listings'
+                    : 'Reset search and filters'}
+              </button>
+            </div>
+          )}
         </div>
-      )}
+      </div>
       {!!picks.length && (
         <div className="compare-tray" ref={tray} role="region" aria-label="Selected listings">
           <span className="pick-count">
@@ -611,7 +729,15 @@ function facts(l: Listing) {
   }
 }
 
-function Comparison({ picks, board, select, demo, go, detail }: ListingProps & { picks: Listing[] }) {
+function Comparison({
+  picks,
+  board,
+  select,
+  demo,
+  go,
+  detail,
+  circle,
+}: ListingProps & { picks: Listing[]; circle?: Circle }) {
   const heading = useRef<HTMLHeadingElement>(null)
   const region = useRef<HTMLDivElement>(null)
   const [overflow, setOverflow] = useState(false)
@@ -744,6 +870,14 @@ function Comparison({ picks, board, select, demo, go, detail }: ListingProps & {
             </tr>
           </thead>
           <tbody>
+            {circle && (
+              <tr>
+                <th scope="row">Distance</th>
+                {picks.map((l) => (
+                  <td key={l.id}>{distanceLabel(circle.center, l.point)}</td>
+                ))}
+              </tr>
+            )}
             {(Object.keys(rows[0]) as (keyof ReturnType<typeof facts>)[]).map((key) => (
               <tr key={key}>
                 <th scope="row">{key}</th>
@@ -789,6 +923,7 @@ function Comparison({ picks, board, select, demo, go, detail }: ListingProps & {
         </table>
       </div>
       <p className="caption">
+        {circle && 'Straight-line distances from ' + circle.label + ' use shared listing pins. '}
         Commutes are estimates from the person who added each home. Prices stay in their original
         currency. Group fit requires everyone’s consent and complete information.
       </p>

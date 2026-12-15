@@ -54,7 +54,7 @@
   color: #8a372c;
 }
 
-.listing button[type='button'] {
+.listing button[type='button']:not(.map *) {
   min-height: 36px;
 }
 
@@ -68,5 +68,52 @@
   .listing input:not([type='checkbox']),
   .listing select {
     font-size: 16px;
+  }
+}
+
+.pinBox {
+  min-width: 0;
+  padding: 5px 14px 12px;
+  border: 1px solid var(--line);
+  border-radius: 13px;
+  background: #f6faf8;
+}
+
+.pinHeading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+
+.pinToggle {
+  justify-content: flex-start;
+  color: var(--green);
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.pinToggle[aria-expanded='true'] svg:last-child {
+  transform: rotate(180deg);
+}
+
+.pinBox p {
+  font-size: 13px;
+}
+
+.pinHint {
+  margin: 6px 0 12px;
+}
+
+.map {
+  margin-top: 14px;
+}
+
+@media (max-width: 400px) {
+  .pinBox {
+    padding-inline: 10px;
+  }
+  .pinToggle {
+    gap: 5px;
   }
 }

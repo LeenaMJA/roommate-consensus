@@ -7,6 +7,15 @@ const members: Board['members'] = [
   { id: uuid(2), name: 'Maya Brooks', role: 'member' },
   { id: uuid(3), name: 'Eli Park', role: 'member' },
 ]
+// Approximate, fictional map pins. No addresses or device location are used.
+const points = [
+  { lat: 43.6767, lng: -79.4085 },
+  { lat: 43.6359, lng: -79.4236 },
+  { lat: 43.6538, lng: -79.46 },
+  { lat: 43.664, lng: -79.3336 },
+  { lat: 43.6529, lng: -79.4014 },
+  { lat: 43.697, lng: -79.3875 },
+]
 function home(
   index: number,
   slug: string,
@@ -26,6 +35,7 @@ function home(
     id: uuid(10 + index),
     title,
     area,
+    point: points[index],
     url: 'https://example.com/' + slug,
     rent,
     currency: 'CAD',

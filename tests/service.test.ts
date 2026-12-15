@@ -23,7 +23,7 @@ const preferences = {
   optIn: false,
 }
 
-function service(role: Household['role'] = 'member') {
+function service(role: Household['role'] = 'member', listings: unknown[] = []) {
   const household = { ...house, role }
   const calls: Action[] = []
   const gateway: Gateway = {
@@ -43,7 +43,7 @@ function service(role: Household['role'] = 'member') {
             preferencesSaved: true,
             optedIn: false,
             preferences,
-            listings: [],
+            listings,
           }
         default:
           return { ok: true, preferences }
@@ -107,6 +107,67 @@ test('private fields are stripped even if backend returns unexpected columns', a
     preferencesSaved: true,
     optedIn: false,
   })
+})
+
+test('listing points are optional, strictly validated and allowlisted on the board', async () => {
+  const listing = {
+    title: 'Skyline',
+    area: 'West',
+    url: 'https://listings.example/skyline',
+    rent: 900,
+    currency: 'EUR',
+    beds: null,
+    baths: null,
+    commute: null,
+    rooms: [],
+    furnished: null,
+  }
+  const item = {
+    ...listing,
+    id: randomUUID(),
+    authorId: userId,
+    createdAt: '2030-01-01',
+    favorites: [],
+    comments: [],
+    fit: 'off',
+  }
+  const point = { lat: 12.345678, lng: -98.765432 }
+  const pinned = { ...item, id: randomUUID(), point }
+  const { run, calls } = service('member', [item, { ...pinned, point: { ...point, preferences } }])
+  for (const bad of [
+    null,
+    {},
+    [0, 0],
+    { lat: 2 },
+    { lng: 0 },
+    { lat: 1, lng: '2' },
+    { ...point, extra: 42 },
+    { lat: Infinity, lng: 0 },
+    { lat: 0, lng: NaN },
+    { lat: -91, lng: 0 },
+    { lat: 91, lng: 0 },
+    { lat: 0, lng: 181 },
+    { lat: 0, lng: -181 },
+  ]) {
+    await assert.rejects(
+      run('add', { householdId, listing: { ...listing, point: bad } }),
+      httpError(400),
+    )
+  }
+  assert.deepEqual(calls, [])
+  for (const fields of [
+    {},
+    { point },
+    { point: { lat: -90, lng: 180 } },
+    { point: { lat: 90, lng: -180 } },
+  ]) {
+    assert.deepEqual(await run('add', { householdId, listing: { ...listing, ...fields } }), {
+      ok: true,
+    })
+  }
+  const response = await run('board', { householdId })
+  assert.ok('listings' in response)
+  assert.deepEqual(response.listings, [item, pinned])
 })
 
 test('owner invite tokens are generated in the service and rejected when supplied by callers', async () => {

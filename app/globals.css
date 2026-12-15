@@ -118,9 +118,6 @@ a {
 .compact-sort {
   display: none;
 }
-.empty + .compare-tray {
-  position: static;
-}
 
 svg {
   flex: none;
@@ -2092,5 +2089,179 @@ dd {
   .compare-tray,
   .pick {
     border: 1px solid ButtonText;
+  }
+}
+
+/* Location filters and the side-by-side map */
+.area-chip {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  min-width: 0;
+  text-align: left;
+}
+.map-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.16fr);
+  grid-template-areas: 'homes map';
+  gap: 24px;
+}
+.map-layout .listing-results {
+  grid-area: homes;
+  min-width: 0;
+}
+.map-layout .card[data-highlight='true'] {
+  box-shadow:
+    0 0 0 2px var(--green),
+    0 4px 14px #153d3221;
+}
+.map-layout .listings {
+  gap: 16px;
+}
+.map-layout .list .card-info {
+  padding: 16px 16px 0;
+}
+.map-layout .list .card-top h3,
+.map-layout .list .price strong {
+  font-size: 18px;
+}
+.map-layout .list .stats {
+  font-size: 13px;
+  row-gap: 9px;
+}
+.map-layout .stats span + span {
+  margin-left: 19px;
+}
+.map-layout .stats span + span:before {
+  left: -10px;
+}
+.map-layout .card-bottom .row {
+  gap: 6px;
+}
+.map-layout .list .image-box {
+  width: 32%;
+}
+.map-layout .heart {
+  width: 34px;
+  height: 34px;
+  top: 10px;
+  right: 10px;
+}
+.map-layout .empty {
+  padding-inline: 16px;
+}
+section:has(.empty) > .compare-tray {
+  position: static;
+}
+@media (max-width: 1100px) {
+  .map-layout {
+    gap: 18px;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.08fr);
+  }
+  .toolbar .map-toggle {
+    padding-inline: 12px;
+  }
+  .map-suffix {
+    display: none;
+  }
+  .map-layout .list .card-info {
+    padding: 12px 12px 0;
+  }
+  .map-layout .list .card-top h3,
+  .map-layout .list .price strong {
+    font-size: 16px;
+  }
+  .map-layout .list .image-box {
+    width: 29%;
+  }
+  .map-layout .list .stats {
+    font-size: 12px;
+  }
+  .map-layout .stats svg {
+    width: 15px;
+  }
+  .map-layout .stats span {
+    gap: 4px;
+  }
+  .map-layout .stats span + span {
+    margin-left: 9px;
+  }
+  .map-layout .stats span + span:before {
+    display: none;
+  }
+  .map-layout .card-bottom .byline {
+    display: none;
+  }
+}
+@media (min-width: 671px) and (max-width: 820px) {
+  .toolbar .sort-label {
+    display: none;
+  }
+  .toolbar .compact-sort {
+    display: inline;
+  }
+  .toolbar .control,
+  .toolbar .primary {
+    padding-inline: 10px;
+    gap: 6px;
+  }
+}
+@media (max-width: 820px) {
+  .map-layout {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: 'map' 'homes';
+  }
+  .map-layout .list .card-top {
+    flex-wrap: wrap;
+  }
+}
+@media (max-width: 670px) {
+  .toolbar {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+  }
+  .toolbar .searchbox {
+    grid-column: 1;
+  }
+  .toolbar .map-toggle {
+    gap: 6px;
+    padding-inline: 8px;
+  }
+  .map-layout .card-info .address {
+    font-size: 13px;
+  }
+}
+@media (max-width: 490px), (min-width: 671px) and (max-width: 735px) {
+  .toolbar .filter .filters-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
+    overflow: hidden;
+  }
+}
+@media (max-width: 490px) {
+  .toolbar .searchbox {
+    grid-column: 1 / -1;
+    grid-row: 1;
+    margin-right: 134px;
+  }
+  .toolbar .map-toggle,
+  .toolbar .filter {
+    grid-column: 1 / -1;
+    grid-row: 1;
+    justify-self: end;
+  }
+  .toolbar .map-toggle {
+    margin-right: 60px;
+    width: 66px;
+    font-size: 13px;
+  }
+  .toolbar .filter {
+    width: 52px;
+  }
+}
+
+@media (max-width: 350px) {
+  .toolbar .searchbox > svg {
+    display: none;
   }
 }

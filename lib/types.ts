@@ -7,10 +7,12 @@ export type Household = {
 }
 export type Member = { id: string; name: string; role: 'owner' | 'member' }
 export type Invite = { id: string; expiresAt: string; revoked: boolean; used: boolean }
+export type Point = { lat: number; lng: number }
 export type ListingInput = {
   title: string
   url: string
   area: string
+  point?: Point
   rent: number
   currency: string
   beds: number | null

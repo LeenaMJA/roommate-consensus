@@ -91,6 +91,57 @@ test('create, join and share a listing, vote and discussion within the household
   assert.deepEqual(shared.rooms, listing.rooms)
 })
 
+test('optional listing points are scoped to the household and independent of group fit', async () => {
+  const group = await create()
+  await addMember(group, ben, 'Ben')
+  assert.deepEqual(await rpc(alice, 'add', { ...group, listing }), ok)
+  const points = [
+    { lat: 0, lng: 0 },
+    { lat: -90, lng: 180 },
+    { lat: 90, lng: -180 },
+    { lat: -12.3456789, lng: 120.01345 },
+  ]
+  for (const [i, point] of points.entries()) {
+    const pinned = { ...listing, title: 'Flat ' + i, point }
+    assert.deepEqual(await rpc(ben, 'add', { ...group, listing: pinned }), ok)
+    assert.deepEqual(await rpc(cam, 'add', { ...group, listing: pinned }), forbidden)
+  }
+  assert.deepEqual(await board(cam, group), forbidden)
+  const { listings } = await board(alice, group)
+  assert.equal(listings.length, points.length + 1)
+  assert.ok(listings.every((l) => l.fit === 'off'))
+  assert.equal('point' in listings.find((l) => l.title === listing.title), false)
+  for (const [i, point] of points.entries()) {
+    assert.deepEqual(listings.find((l) => l.title === 'Flat ' + i).point, point)
+  }
+  for (const user of [alice, ben]) {
+    assert.deepEqual(await rpc(user, 'preferences', { ...group, preferences }), ok)
+  }
+  assert.ok((await board(ben, group)).listings.every((l) => l.fit === 'match'))
+})
+
+test('direct RPC rejects missing coordinate halves, invalid ranges, types and extra keys', async () => {
+  const group = await create()
+  for (const point of [
+    null,
+    {},
+    [1, 2],
+    { lat: 1 },
+    { lng: 1 },
+    { lat: 1, lng: null },
+    { lat: '1', lng: 2 },
+    { lat: 1, lng: false },
+    { lat: 1, lng: 2, label: 'extra' },
+    { lat: -90.00001, lng: 0 },
+    { lat: 90.01, lng: 0 },
+    { lat: 0, lng: 180.01 },
+    { lat: 0, lng: -180.01 },
+  ]) {
+    assert.deepEqual(await rpc(alice, 'add', { ...group, listing: { ...listing, point } }), invalid)
+  }
+  assert.deepEqual((await board(alice, group)).listings, [])
+})
+
 test('grant boundaries and default-deny RLS protect every table and private helper', async () => {
   const { rows } = await db.query(`
     select tablename, rowsecurity from pg_tables where schemaname = 'household_private'

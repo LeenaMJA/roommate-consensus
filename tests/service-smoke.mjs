@@ -260,6 +260,7 @@ test(
         title: 'Sunny',
         url: 'https://flats.example/a',
         area: 'South',
+        point: { lat: 52.25, lng: -1.01 },
         rent: 2200,
         currency: 'GBP',
         beds: 2,
@@ -281,6 +282,7 @@ test(
       listings: [shared],
     } = await a.app('board', group)
     assert.equal(shared.fit, 'match')
+    assert.deepEqual(shared.point, { lat: 52.25, lng: -1.01 })
     assert.deepEqual(shared.favorites, [member.id])
     assert.equal(shared.comments[0].body, 'Near the lake?')
     await b.auth({ action: 'signOut' })

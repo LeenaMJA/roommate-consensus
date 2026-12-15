@@ -1,0 +1,23 @@
+Roommate Consensus · Toronto demo basemap
+
+Contains information licensed under the Open Government Licence – Toronto.
+https://open.toronto.ca/open-data-licence/
+
+City of Toronto Open Data
+
+Toronto Centreline (TCL) · Centreline, Version 2
+https://open.toronto.ca/dataset/toronto-centreline-tcl/
+
+Green Spaces
+https://open.toronto.ca/dataset/green-spaces/
+
+Topographic Mapping – Waterbodies & Rivers
+https://open.toronto.ca/dataset/topographic-mapping-waterbodies-and-rivers/
+
+Topographic Mapping – Water Line
+https://open.toronto.ca/dataset/topographic-mapping-water-line/
+
+The map combines selected features from the WGS84 datasets. Geometry was
+projected, clipped, simplified and styled for the demo. The map is approximate.
+Demo homes and their positions are fictional. Green areas can include private
+land. The City of Toronto does not sponsor or endorse this app.

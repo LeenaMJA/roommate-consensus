@@ -1,9 +1,21 @@
 import { useLayoutEffect, useRef, useState, type ComponentProps } from 'react'
 import styles from './listing-form.module.css'
-import { Check, Copy, Link2, LockKeyhole, Plus, Trash2, UserRoundPlus } from 'lucide-react'
+import {
+  Check,
+  ChevronDown,
+  Copy,
+  Link2,
+  LockKeyhole,
+  MapPin,
+  Plus,
+  Trash2,
+  UserRoundPlus,
+} from 'lucide-react'
 import { Avatar, Currency } from './common'
-import type { Board, Commands, ListingInput, Preferences } from '../lib/types'
-import { listingSchema, preferencesSchema } from '../lib/validation'
+import { AreaMap } from './area-map'
+import { useCityCenter } from './city-center'
+import type { Board, Commands, ListingInput, Point, Preferences } from '../lib/types'
+import { listingSchema, pointSchema, preferencesSchema } from '../lib/validation'
 
 const value = (f: FormData, k: string) => String(f.get(k) ?? '').trim()
 const number = (f: FormData, k: string) => (value(f, k) === '' ? null : Number(value(f, k)))
@@ -55,6 +67,8 @@ const listingErrors: Record<string, string> = {
   beds: 'Enter a whole number from 0 to 30.',
   baths: 'Enter 0 to 30 baths in half or whole steps.',
   commute: 'Enter a whole number of minutes from 0 to 1,440.',
+  lat: 'Enter a latitude from −90 to 90, or clear the pin.',
+  lng: 'Enter a longitude from −180 to 180, or clear the pin.',
 }
 const roomCostError = 'Enter a positive amount with at most two decimal places.'
 const splitError = 'Room costs exceed the monthly rent. Check the rent and room amounts.'
@@ -87,10 +101,12 @@ function ListingField({
 }
 
 export function NewListing({
+  board,
   currency,
   submit,
   example,
 }: {
+  board: Board
   currency: string
   submit: (data: ListingInput) => void
   example?: 'birch' | 'juniper'
@@ -112,6 +128,22 @@ export function NewListing({
     : undefined
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [costs, setCosts] = useState<number[]>([])
+  const [pinOpen, setPinOpen] = useState(false)
+  const city = useCityCenter(board.household.location)
+  // A manual edit or Clear pin always takes precedence if city data arrives later.
+  const [coordinates, setCoordinates] = useState<{ lat: string; lng: string } | null>(null)
+  const { lat, lng } =
+    coordinates ??
+    (sample && city
+      ? {
+          lat: (city.lat + (birch ? -0.018 : 0.004)).toFixed(6),
+          lng: (city.lng + (birch ? -0.012 : 0.003)).toFixed(6),
+        }
+      : { lat: '', lng: '' })
+  // Keep incomplete pairs distinct from zero, which is a valid coordinate.
+  const draft = lat || lng ? { lat: lat ? Number(lat) : null, lng: lng ? Number(lng) : null } : undefined
+  const pin = pointSchema.safeParse(draft).data
+  const center = pin ?? board.listings.find((listing) => listing.point)?.point ?? city
   const nextRoom = useRef(2)
   const form = useRef<HTMLFormElement>(null)
   const pendingFocus = useRef<string | null>(null)
@@ -123,7 +155,15 @@ export function NewListing({
     pendingFocus.current = null
     target?.focus()
     target?.scrollIntoView({ block: 'nearest' })
-  }, [costs, errors, exampleSelected])
+  }, [costs, errors, exampleSelected, pinOpen, coordinates])
+
+  function replacePin(point?: Point) {
+    setCoordinates(
+      point ? { lat: point.lat.toString(), lng: point.lng.toString() } : { lat: '', lng: '' },
+    )
+    clearError('lat')
+    clearError('lng')
+  }
 
   function clearError(name: string) {
     const affectsSplit = name === 'rent' || name.startsWith('room-')
@@ -152,6 +192,7 @@ export function NewListing({
         const result = listingSchema.safeParse({
           title: value(f, 'title'),
           area: value(f, 'area'),
+          ...(draft && { point: draft }),
           url: value(f, 'url'),
           rent: number(f, 'rent'),
           currency: value(f, 'currency'),
@@ -171,11 +212,13 @@ export function NewListing({
         if (!result.success) {
           for (const { path } of result.error.issues) {
             const field = String(path[0])
-            if (field === 'rooms') issues[filledRooms[Number(path[1])]] = roomCostError
+            if (field === 'point') issues[String(path[1])] = listingErrors[String(path[1])]
+            else if (field === 'rooms') issues[filledRooms[Number(path[1])]] = roomCostError
             else if (path.length === 0 && filledRooms.length) issues[filledRooms[0]] ??= splitError
             else issues[field] = listingErrors[field] || 'Check the listing details.'
           }
         }
+        if (issues.lat || issues.lng) setPinOpen(true)
         setErrors(issues)
         if (result.success && !Object.keys(issues).length) submit(result.data)
         else pendingFocus.current = '[aria-invalid="true"]'
@@ -299,6 +342,82 @@ export function NewListing({
             />
           </div>
         </fieldset>
+        <div className={styles.pinBox}>
+          <div className={styles.pinHeading}>
+            <button
+              type="button"
+              className={styles.pinToggle}
+              aria-expanded={pinOpen}
+              aria-controls="listing-pin"
+              aria-describedby="pin-visibility"
+              onClick={() => setPinOpen(!pinOpen)}
+            >
+              <MapPin size={18} aria-hidden="true" />
+              {draft ? 'Edit map pin' : 'Add map pin'}
+              <ChevronDown size={16} aria-hidden="true" />
+            </button>
+            {draft && (
+              <button
+                type="button"
+                className="link"
+                onClick={() => {
+                  pendingFocus.current = '[aria-controls="listing-pin"]'
+                  replacePin()
+                }}
+              >
+                Clear pin
+              </button>
+            )}
+          </div>
+          <p id="pin-visibility" role="status">
+            {pin
+              ? 'This pin will be visible to your household.'
+              : 'Optional · Shared with your household'}
+          </p>
+          <div id="listing-pin" hidden={!pinOpen}>
+            <p className={styles.pinHint}>
+              {center
+                ? 'Choose a spot on the map or enter coordinates.'
+                : 'Enter both coordinates to show the map.'}{' '}
+              You can paste a latitude, longitude pair into either field.
+            </p>
+            <div
+              className="pair"
+              onPaste={(e) => {
+                const pair = e.clipboardData
+                  .getData('text/plain')
+                  .trim()
+                  .split(/\s*,\s*|\s+/)
+                if (pair.length !== 2 || !pair.every((part) => /^[+-]?(?:\d+\.?\d*|\.\d+)$/.test(part)))
+                  return
+                e.preventDefault()
+                replacePin({ lat: Number(pair[0]), lng: Number(pair[1]) })
+              }}
+            >
+              {(['lat', 'lng'] as const).map((axis) => (
+                <ListingField
+                  key={axis}
+                  label={axis === 'lat' ? 'Latitude' : 'Longitude'}
+                  name={axis}
+                  type="number"
+                  step="any"
+                  min={axis === 'lat' ? -90 : -180}
+                  max={axis === 'lat' ? 90 : 180}
+                  placeholder={axis === 'lat' ? '−90 to 90' : '−180 to 180'}
+                  autoComplete="off"
+                  error={errors[axis]}
+                  value={axis === 'lat' ? lat : lng}
+                  onChange={(e) => setCoordinates({ lat, lng, [axis]: e.target.value })}
+                />
+              ))}
+            </div>
+            {pinOpen && center && (
+              <div className={styles.map}>
+                <AreaMap compact listings={[]} center={center} pin={pin} onPick={replacePin} />
+              </div>
+            )}
+          </div>
+        </div>
         <div
           className="room-list"
           role="group"
