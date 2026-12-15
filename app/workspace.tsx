@@ -1,6 +1,6 @@
 'use client'
 import Image from 'next/image'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import {
   ArrowRight,
   Check,
@@ -19,7 +19,7 @@ import {
   X,
 } from 'lucide-react'
 import type { Board, Commands, Listing, Session } from '../lib/types'
-import { command, post } from '../lib/client'
+import { command, post, SessionExpired } from '../lib/client'
 import { Avatar, Avatars, Cover, Modal } from '../components/common'
 import { Listings, Details, type Tab } from '../components/listings'
 import { Auth, Create, Join, Members, NewListing, Prefs } from '../components/forms'
@@ -53,6 +53,8 @@ export default function Workspace({ configured }: { configured: boolean }) {
   const [revision, setRevision] = useState(0)
   const [selected, setSelected] = useState<string[]>([])
   const [pending, setPending] = useState('')
+  const [stale, setStale] = useState('')
+  const alert = useRef<HTMLDivElement>(null)
   const [error, setError] = useState('')
   const [toast, setToast] = useState('')
   const [busy, setBusy] = useState(false)
@@ -65,13 +67,16 @@ export default function Workspace({ configured }: { configured: boolean }) {
   const demo = state?.demo ?? true
   const h = board?.household
   const current = board?.listings.find((l) => l.id === focused.id)
+  useLayoutEffect(() => {
+    if (!panel && (error || stale)) alert.current?.focus()
+  }, [panel, error, stale])
   function open(next: Panel | null) {
     setError('')
     setPanel(next)
   }
   function go(next: Tab) {
     open(null)
-    setTab(next)
+    setTab(next === 'Compare' && selected.length < 2 ? 'Choose' : next)
     window.scrollTo({ top: 0 })
   }
   function forgetInvite() {
@@ -90,6 +95,12 @@ export default function Workspace({ configured }: { configured: boolean }) {
     try {
       return await task()
     } catch (err) {
+      if (err instanceof SessionExpired) {
+        setPanel(null)
+        setState(null)
+        setSelected([])
+        setStale('')
+      }
       setError(err instanceof Error ? err.message : 'Please try again.')
     } finally {
       lock.current = false
@@ -106,6 +117,8 @@ export default function Workspace({ configured }: { configured: boolean }) {
     const board = householdId ? await command(demo, 'board', { householdId }) : null
     if (board) sessionStorage.setItem(key, board.household.id)
     setState({ session, board, demo })
+    setStale('')
+    setRevision(0)
     setSelected([])
     go('Listings')
     if (offerJoin && sessionStorage.getItem('pending-invite')) open(demo ? 'signIn' : 'join')
@@ -152,17 +165,39 @@ export default function Workspace({ configured }: { configured: boolean }) {
       channel?.close()
     }
   }, [])
+  useLayoutEffect(() => {
+    if (tab === 'Compare' && selected.length < 2) setTab('Choose')
+  }, [tab, selected.length])
   const scope = { householdId: h?.id || '' }
   async function refresh() {
     const updated = await command(demo, 'board', scope)
+    // Selections may change while a favorite or refresh request is in flight.
+    setSelected((ids) => ids.filter((id) => updated.listings.some((item) => item.id === id)))
     setState((prev) => (prev ? { ...prev, board: updated } : null))
+    setStale('')
   }
   async function mutate<
     A extends 'preferences' | 'clearPreferences' | 'add' | 'favorite' | 'comment' | 'revoke',
   >(action: A, payload: Commands[A], next?: () => void) {
     return run(async () => {
       await command(demo, action, payload)
-      await refresh()
+      try {
+        await refresh()
+      } catch (err) {
+        if (err instanceof SessionExpired) throw err
+        // The write is committed. Never offer to repeat it or show old fit verdicts.
+        const confirmation = {
+          add: 'Listing saved.',
+          favorite: 'Favorite updated.',
+          comment: 'Comment posted.',
+          preferences: 'Preferences saved.',
+          clearPreferences: 'Preferences removed.',
+          revoke: 'Invite revoked.',
+        }
+        setPanel(null)
+        setStale(confirmation[action])
+        return true
+      }
       next?.()
       return true
     })
@@ -196,24 +231,33 @@ export default function Workspace({ configured }: { configured: boolean }) {
   }
   return (
     <>
+      <a href="#main" className="skip-link">
+        Skip to main content
+      </a>
       <header>
         <div className="wrap header-inner">
           <a className="brand" href="/">
             <Image src="/icon.svg" width={38} height={38} unoptimized alt="" />
             Roommate Consensus
           </a>
-          {board && (
+          {board && !stale && (
             <nav aria-label="Main">
               {tabs.map(({ tab: t, Icon }) => (
                 <button
                   key={t}
                   onClick={() => go(t)}
-                  aria-current={tab === t && panel !== 'preferences' ? 'page' : undefined}
+                  aria-current={
+                    (tab === t || (t === 'Compare' && tab === 'Choose')) && panel !== 'preferences'
+                      ? 'page'
+                      : undefined
+                  }
                 >
                   <Icon />
                   {t}
                   {t === 'Compare' && !!selected.length && (
-                    <span className="count">{selected.length}</span>
+                    <span className="count" aria-hidden="true">
+                      {selected.length}
+                    </span>
                   )}
                 </button>
               ))}
@@ -248,21 +292,41 @@ export default function Workspace({ configured }: { configured: boolean }) {
           </div>
         </div>
       </header>
-      <main className="wrap">
-        {!panel && error && (
-          <div className="error split" role="alert">
-            {error}
-            <button onClick={() => location.reload()}>Refresh</button>
+      <main className="wrap" id="main" tabIndex={-1}>
+        {!panel && (error || stale) && (
+          <div className="error board-error" role="alert" ref={alert} tabIndex={-1}>
+            <div>
+              {stale ? (
+                <strong>{stale} We couldn’t reload the board.</strong>
+              ) : (
+                !state && <strong>We couldn’t load your household.</strong>
+              )}
+              {error && <p>{error}</p>}
+              {stale && <p>Refresh to see the latest listings. Your change won’t be submitted again.</p>}
+            </div>
+            <button
+              className="control"
+              disabled={busy}
+              onClick={() => {
+                void run(async () => {
+                  if (board) await refresh()
+                  else await load(undefined, true)
+                  document.getElementById('main')?.focus()
+                })
+              }}
+            >
+              {busy ? 'Loading…' : board ? 'Retry refresh' : 'Try again'}
+            </button>
           </div>
         )}
         {!state && !error && <div className="loading" aria-label="Loading household" role="status" />}
-        {board && h && (
+        {board && h && !stale && (
           <>
             <section className="hero">
               <Cover />
               <div className="hero-copy">
                 <div className="headline">
-                  <h1>
+                  <h1 aria-label={h.name}>
                     <button
                       aria-label="Switch household"
                       title="Switch or create a household"
@@ -306,6 +370,7 @@ export default function Workspace({ configured }: { configured: boolean }) {
             </section>
             <Listings
               key={h.id + revision}
+              focusAdded={revision > 0}
               board={board}
               demo={demo}
               userId={userId}
@@ -315,13 +380,7 @@ export default function Workspace({ configured }: { configured: boolean }) {
               add={() => open('add')}
               favorite={favorite}
               selected={selected}
-              toggle={(listing) =>
-                setSelected((ids) =>
-                  ids.includes(listing.id)
-                    ? ids.filter((id) => id !== listing.id)
-                    : [...ids, listing.id].slice(0, 3),
-                )
-              }
+              select={setSelected}
               detail={(l, comments = false) => {
                 setFocused({ id: l.id, comments })
                 open('detail')
@@ -330,7 +389,16 @@ export default function Workspace({ configured }: { configured: boolean }) {
             <footer className="split">
               <span>{demo ? 'Fictional demo · Temporary changes' : 'Private household'}</span>
               <div className="row">
-                <button className="link" onClick={() => void run(refresh)}>
+                <button
+                  className="link"
+                  aria-disabled={busy}
+                  onClick={() =>
+                    void run(async () => {
+                      await refresh()
+                      setToast('Listings updated')
+                    })
+                  }
+                >
                   <RotateCcw size={15} />
                   Refresh
                 </button>

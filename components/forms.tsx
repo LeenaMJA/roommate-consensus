@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { useLayoutEffect, useRef, useState, type ComponentProps } from 'react'
+import styles from './listing-form.module.css'
 import { Check, Copy, Link2, LockKeyhole, Plus, Trash2, UserRoundPlus } from 'lucide-react'
 import { Avatar, Currency } from './common'
 import type { Board, Commands, ListingInput, Preferences } from '../lib/types'
@@ -46,6 +47,45 @@ export function Create({ submit, demo }: { submit: (data: Commands['create']) =>
   )
 }
 
+const listingErrors: Record<string, string> = {
+  url: 'Enter a full http or https link without login details.',
+  title: 'Enter a listing name.',
+  area: 'Enter a neighborhood or district.',
+  rent: 'Enter a positive rent up to 10,000,000 with at most two decimal places.',
+  beds: 'Enter a whole number from 0 to 30.',
+  baths: 'Enter 0 to 30 baths in half or whole steps.',
+  commute: 'Enter a whole number of minutes from 0 to 1,440.',
+}
+const roomCostError = 'Enter a positive amount with at most two decimal places.'
+const splitError = 'Room costs exceed the monthly rent. Check the rent and room amounts.'
+
+function ListingField({
+  label,
+  error,
+  name,
+  ...props
+}: ComponentProps<'input'> & { label: string; name: string; error?: string }) {
+  const description = 'listing-error-' + name
+  return (
+    <div className={styles.field}>
+      <label>
+        {label}
+        <input
+          {...props}
+          name={name}
+          aria-invalid={error ? true : undefined}
+          aria-describedby={error ? description : undefined}
+        />
+      </label>
+      {error && (
+        <p className={styles.issue} id={description}>
+          {error}
+        </p>
+      )}
+    </div>
+  )
+}
+
 export function NewListing({
   currency,
   submit,
@@ -70,18 +110,46 @@ export function NewListing({
         rooms: birch ? [1100, 1150] : [1000, 1100],
       }
     : undefined
-  const [warning, setWarning] = useState('')
+  const [errors, setErrors] = useState<Record<string, string>>({})
   const [costs, setCosts] = useState<number[]>([])
+  const nextRoom = useRef(2)
+  const form = useRef<HTMLFormElement>(null)
+  const pendingFocus = useRef<string | null>(null)
+
+  // Wait for new controls, error descriptions and any renumbered room labels.
+  useLayoutEffect(() => {
+    if (!pendingFocus.current) return
+    const target = form.current?.querySelector<HTMLElement>(pendingFocus.current)
+    pendingFocus.current = null
+    target?.focus()
+    target?.scrollIntoView({ block: 'nearest' })
+  }, [costs, errors, exampleSelected])
+
+  function clearError(name: string) {
+    const affectsSplit = name === 'rent' || name.startsWith('room-')
+    if (!errors[name] && !affectsSplit) return
+    setErrors((previous) =>
+      Object.fromEntries(
+        Object.entries(previous).filter(
+          ([field, error]) => field !== name && !(affectsSplit && error === splitError),
+        ),
+      ),
+    )
+  }
+
   return (
     <form
+      ref={form}
+      className={styles.listing}
+      noValidate
+      onChange={(e) => {
+        if (e.target instanceof HTMLInputElement) clearError(e.target.name)
+      }}
       onSubmit={(e) => {
         e.preventDefault()
         const f = new FormData(e.currentTarget)
-        const rooms = f
-          .getAll('room')
-          .filter((v) => v !== '')
-          .map(Number)
-        const listing = {
+        const filledRooms = costs.map((id) => 'room-' + id).filter((key) => value(f, key) !== '')
+        const result = listingSchema.safeParse({
           title: value(f, 'title'),
           area: value(f, 'area'),
           url: value(f, 'url'),
@@ -91,19 +159,26 @@ export function NewListing({
           baths: number(f, 'baths'),
           furnished: f.get('furnished') === '' ? null : f.get('furnished') === 'yes',
           commute: number(f, 'commute'),
-          rooms,
+          rooms: filledRooms.map((key) => number(f, key)),
+        })
+        const issues: Record<string, string> = {}
+        // Browsers serialize an unfinished number as an empty field.
+        for (const input of e.currentTarget.querySelectorAll('input[type="number"]')) {
+          if (input instanceof HTMLInputElement && input.validity.badInput) {
+            issues[input.name] = listingErrors[input.name] || roomCostError
+          }
         }
-        const result = listingSchema.safeParse(listing)
-        if (result.success) {
-          setWarning('')
-          submit(result.data)
-        } else if (result.error.issues.some((i) => i.path[0] === 'url'))
-          setWarning('Use an http or https listing link without login details.')
-        else if (
-          rooms.reduce((a, b) => a + Math.round(100 * b), 0) > Math.round((listing.rent || 0) * 100)
-        )
-          setWarning('Room costs can’t exceed the total rent.')
-        else setWarning('Check your listing details. Include a name, area and positive rent.')
+        if (!result.success) {
+          for (const { path } of result.error.issues) {
+            const field = String(path[0])
+            if (field === 'rooms') issues[filledRooms[Number(path[1])]] = roomCostError
+            else if (path.length === 0 && filledRooms.length) issues[filledRooms[0]] ??= splitError
+            else issues[field] = listingErrors[field] || 'Check the listing details.'
+          }
+        }
+        setErrors(issues)
+        if (result.success && !Object.keys(issues).length) submit(result.data)
+        else pendingFocus.current = '[aria-invalid="true"]'
       }}
     >
       {example && !sample && (
@@ -113,52 +188,59 @@ export function NewListing({
             type="button"
             className="link"
             onClick={() => {
+              pendingFocus.current = '[name="url"]'
               setExampleSelected(true)
-              setCosts([1, 2])
-              setWarning('')
+              setCosts([0, 1])
+              setErrors({})
             }}
           >
             Use example
           </button>
         </div>
       )}
+      {Object.keys(errors).length > 0 && (
+        <p role="alert" className={styles.issue}>
+          Check the marked fields before saving.
+        </p>
+      )}
       <div className="stack" key={sample?.url || 'manual'}>
-        <label>
-          Listing link
-          <input
-            defaultValue={sample?.url}
-            type="url"
-            name="url"
-            required
-            placeholder="https://…"
-            maxLength={2048}
-          />
-        </label>
-        <div className="pair">
-          <label>
-            Listing name
-            <input
+        <fieldset>
+          <legend className={styles.legend}>Required details</legend>
+          <div className={styles.required}>
+            <ListingField
+              data-autofocus
+              label="Listing link"
+              error={errors.url}
+              defaultValue={sample?.url}
+              type="url"
+              name="url"
+              required
+              placeholder="https://…"
+              maxLength={2048}
+            />
+            <ListingField
+              label="Listing name"
+              error={errors.title}
               defaultValue={sample?.title}
               name="title"
               maxLength={100}
               required
               placeholder="e.g. Oak Street Loft"
             />
-          </label>
-          <label>
-            Neighborhood
-            <input
+            <ListingField
+              label="Neighborhood"
+              error={errors.area}
               defaultValue={sample?.area}
               name="area"
               maxLength={100}
               required
               placeholder="Area or district"
             />
-          </label>
-          <label>
-            Monthly rent
-            <input
+            <ListingField
+              label="Monthly rent"
+              error={errors.rent}
               type="number"
+              inputMode="decimal"
               min=".01"
               step=".01"
               max="10000000"
@@ -167,26 +249,28 @@ export function NewListing({
               name="rent"
               placeholder="Total for the home"
             />
-          </label>
-          <Currency value={currency} />
-        </div>
-        <p className="note">Leave any unknown details blank.</p>
-        <div className="pair">
-          <label>
-            Beds
-            <input
+            <Currency value={currency} />
+          </div>
+        </fieldset>
+        <fieldset>
+          <legend className={styles.legend}>Optional details</legend>
+          <div className="pair">
+            <ListingField
+              label="Beds"
+              error={errors.beds}
               type="number"
+              inputMode="numeric"
               min="0"
               max="30"
               name="beds"
               defaultValue={sample?.beds}
               placeholder="Unknown"
             />
-          </label>
-          <label>
-            Baths
-            <input
+            <ListingField
+              label="Baths"
+              error={errors.baths}
               type="number"
+              inputMode="decimal"
               min="0"
               max="30"
               step=".5"
@@ -194,48 +278,62 @@ export function NewListing({
               defaultValue={sample?.baths}
               placeholder="Unknown"
             />
-          </label>
-          <label>
-            Furnished
-            <select name="furnished" defaultValue={sample?.furnished}>
-              <option value="">Unknown</option>
-              <option value="yes">Yes</option>
-              <option value="no">No</option>
-            </select>
-          </label>
-          <label>
-            Est. commute (min)
-            <input
+            <label>
+              Furnished
+              <select name="furnished" defaultValue={sample?.furnished}>
+                <option value="">Unknown</option>
+                <option value="yes">Yes</option>
+                <option value="no">No</option>
+              </select>
+            </label>
+            <ListingField
+              label="Est. commute (min)"
+              error={errors.commute}
               name="commute"
               defaultValue={sample?.commute}
               type="number"
+              inputMode="numeric"
               min="0"
               max="1440"
-              placeholder="Your estimate"
+              placeholder="Unknown"
             />
-          </label>
-        </div>
-        <div className="room-list">
+          </div>
+        </fieldset>
+        <div
+          className="room-list"
+          role="group"
+          aria-labelledby="rooms-heading"
+          aria-describedby="rooms-hint"
+        >
           <div className="split">
-            <strong>Room costs</strong>
+            <strong id="rooms-heading">Room costs</strong>
             <button
               type="button"
+              name="add-room"
               className="link"
               disabled={costs.length >= 30}
-              onClick={() => setCosts([...costs, (costs.at(-1) ?? 0) + 1])}
+              onClick={() => {
+                const id = nextRoom.current++
+                pendingFocus.current = '[name="room-' + id + '"]'
+                setCosts([...costs, id])
+              }}
             >
-              <Plus size={17} />
+              <Plus size={17} aria-hidden="true" />
               Add room
             </button>
           </div>
+          <p id="rooms-hint">
+            Add known prices only. Group fit needs a full split that adds up to the rent.
+          </p>
           {costs.map((key, i) => (
-            <div className="row" key={key}>
-              <input
-                name="room"
-                defaultValue={sample?.rooms[key - 1]}
-                aria-label={'Room ' + (i + 1) + ' cost'}
-                placeholder={'Room ' + (i + 1)}
+            <div className={styles.room} key={key}>
+              <ListingField
+                name={'room-' + key}
+                label={'Room ' + (i + 1) + ' cost'}
+                error={errors['room-' + key]}
+                defaultValue={sample?.rooms[key]}
                 type="number"
+                inputMode="decimal"
                 min=".01"
                 step=".01"
                 max="10000000"
@@ -243,19 +341,20 @@ export function NewListing({
               <button
                 type="button"
                 aria-label={'Remove room ' + (i + 1)}
-                onClick={() => setCosts(costs.filter((c) => c !== key))}
+                onClick={() => {
+                  const neighbor = costs[i + 1] ?? costs[i - 1]
+                  pendingFocus.current =
+                    neighbor === undefined ? '[name="add-room"]' : '[name="room-' + neighbor + '"]'
+                  clearError('room-' + key)
+                  setCosts(costs.filter((c) => c !== key))
+                }}
               >
-                <Trash2 size={17} />
+                <Trash2 size={17} aria-hidden="true" />
               </button>
             </div>
           ))}
         </div>
       </div>
-      {warning && (
-        <p className="error" role="alert">
-          {warning}
-        </p>
-      )}
       <button className="primary">Save listing</button>
     </form>
   )

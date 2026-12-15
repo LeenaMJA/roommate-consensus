@@ -1,0 +1,72 @@
+.listing .legend {
+  padding: 0;
+  margin-bottom: 10px;
+  font-weight: 740;
+  font-size: 15px;
+}
+
+.required {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px 16px;
+}
+
+.required > :first-child {
+  grid-column: 1 / -1;
+}
+
+.field {
+  min-width: 0;
+}
+
+.listing input {
+  scroll-margin-block: 36px 94px;
+}
+
+.listing input[aria-invalid='true'] {
+  border-color: #a63b26;
+}
+
+.listing .issue {
+  color: #952c1f;
+  font-size: 13px;
+  margin-top: 4px;
+  line-height: 1.4;
+  font-weight: 570;
+}
+
+.room {
+  display: flex;
+  gap: 8px;
+  align-items: start;
+}
+
+.room .field {
+  flex: 1;
+}
+
+.room button {
+  margin-top: 26px;
+  width: 44px;
+  height: 44px;
+  border-radius: 10px;
+  background: #f4f6f5;
+  color: #8a372c;
+}
+
+.listing button[type='button'] {
+  min-height: 36px;
+}
+
+@media (max-width: 480px) {
+  .required {
+    gap: 12px;
+  }
+  .required > :nth-child(-n + 3) {
+    grid-column: 1 / -1;
+  }
+  .listing input:not([type='checkbox']),
+  .listing select {
+    font-size: 16px;
+  }
+}

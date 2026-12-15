@@ -25,6 +25,13 @@ Open [the local app](http://127.0.0.1:3000). No keys or database are required. L
 
 For a quick look at missing data, return to **Maple House**, opt in there with the same fictional cap and inspect **Willow Place**. Try the heart to vote, the comment bubble to discuss a home, or **Filters** to narrow the list. **Demo → Reset demo** restores the original household and removes this browser’s changes.
 
+### Keyboard and small screens
+
+- Press **Tab** at the top for **Skip to main content**. Search by name or neighborhood. Remove one filter at a time, or use **Clear all**. Your comparison stays selected across filters.
+- Use **Space** on a Compare checkbox. After choosing two or three homes, press **Tab** from a checked box for **Open comparison**, then **Enter**. You can also use **Compare now**. Remove a selected name to free a slot.
+- With three homes on a narrow screen, use the previous and next buttons, swipe the table, or focus the comparison region and press **Left** or **Right**. Row labels stay visible.
+- Open the comment button to focus the composer directly. **Escape** closes an idle dialog and returns to its opener. Invalid listing fields have individual descriptions. If a write succeeds but the board refresh fails, **Retry refresh** only rereads the board.
+
 ## Enable accounts and permanent households
 
 Use a new, isolated Supabase project. A disposable [local Supabase stack](https://supabase.com/docs/guides/local-development/cli/getting-started) is suitable for development with the CLI and a container runtime. If using that path, initialize with `supabase init` from this directory, configure the Auth URLs, run `supabase start` and use `supabase status` for the local URLs, key and mail catcher. For a hosted test project, configure Auth in its dashboard. Keep real mail disabled during tests.

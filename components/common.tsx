@@ -1,5 +1,5 @@
 import Image from 'next/image'
-import { useEffect, useRef, type ReactNode } from 'react'
+import { useLayoutEffect, useRef, type ReactNode } from 'react'
 import { Building2, X } from 'lucide-react'
 import type { Member, Listing } from '../lib/types'
 
@@ -19,11 +19,17 @@ export function Modal({
   wide?: boolean
 }) {
   const ref = useRef<HTMLDialogElement>(null)
-  useEffect(() => {
+  const alert = useRef<HTMLParagraphElement>(null)
+  useLayoutEffect(() => {
     const dialog = ref.current!
     dialog.showModal()
+    dialog.querySelector<HTMLElement>('[data-autofocus]')?.focus()
+    // Close before React detaches the dialog so the browser can restore its opener.
     return () => dialog.close()
   }, [])
+  useLayoutEffect(() => {
+    if (error) alert.current?.focus()
+  }, [error])
   return (
     <dialog
       ref={ref}
@@ -44,9 +50,16 @@ export function Modal({
             <X />
           </button>
         </div>
-        <fieldset disabled={busy}>{children}</fieldset>
+        <fieldset disabled={busy} aria-busy={busy}>
+          {children}
+        </fieldset>
+        {busy && (
+          <p className="dialog-progress" role="status">
+            Working…
+          </p>
+        )}
         {error && (
-          <p className="error" role="alert">
+          <p className="error" ref={alert} tabIndex={-1} role="alert">
             {error}
           </p>
         )}
