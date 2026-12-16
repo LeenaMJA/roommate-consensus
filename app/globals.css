@@ -2265,3 +2265,61 @@ section:has(.empty) > .compare-tray {
     display: none;
   }
 }
+
+/* Destination search stays separate from filtering the text on listing cards. */
+.place-field {
+  flex: 1 0 232px;
+  min-width: 0;
+  max-width: 328px;
+}
+.toolbar .searchbox {
+  flex: 1 1 200px;
+  min-width: 166px;
+}
+.toolbar .stretch {
+  display: none;
+}
+@media (min-width: 1151px) and (max-width: 1300px) {
+  .toolbar .map-suffix {
+    display: none;
+  }
+  .toolbar .control,
+  .toolbar .primary {
+    padding-inline: 12px;
+  }
+}
+@media (min-width: 671px) and (max-width: 1150px) {
+  .toolbar {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto auto auto;
+  }
+  .toolbar .place-field {
+    grid-area: 1/1/2/4;
+    max-width: none;
+  }
+  .toolbar .map-toggle {
+    grid-area: 1/4/2/6;
+  }
+  .toolbar .map-suffix {
+    display: inline;
+  }
+  .toolbar .searchbox {
+    min-width: 0;
+  }
+}
+@media (max-width: 670px) {
+  .toolbar .place-field {
+    grid-area: 1/1/2/-1;
+    max-width: none;
+  }
+  .toolbar .searchbox {
+    min-width: 0;
+  }
+}
+@media (max-width: 490px) {
+  .toolbar .searchbox,
+  .toolbar .map-toggle,
+  .toolbar .filter {
+    grid-row: 2;
+  }
+}

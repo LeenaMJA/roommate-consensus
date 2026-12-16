@@ -12,6 +12,7 @@ type Props = {
   filter: AreaFilter
   setFilter: (filter: AreaFilter) => void
   close: () => void
+  findPlace: () => void
   detail: (listing: Listing) => void
   highlight: string
   onHighlight: (id: string) => void
@@ -22,6 +23,7 @@ export function AreaPanel({
   filter,
   setFilter,
   close,
+  findPlace,
   detail,
   highlight,
   onHighlight,
@@ -35,18 +37,26 @@ export function AreaPanel({
   const selected = areas.find((option) => option.name === area)
   const anchor = circle?.center || (selected ? selected.center : city || middle)
   const view = anchor || middle || city
+  const radius = useRef<HTMLInputElement>(null)
   const select = useRef<HTMLSelectElement>(null)
   const panel = useRef<HTMLElement>(null)
   const km = circle?.km ?? 0
+  const place = circle?.source === 'place' ? circle.center : undefined
   const label = circle?.label || area || (city ? location : 'Listing center')
   const source = circle?.source || (area ? 'area' : city ? 'city' : 'pin')
+  const opened = useRef(false)
   useLayoutEffect(() => {
-    select.current?.focus({ preventScroll: true })
+    // Give the initial view focus, then refocus only after an explicit place choice.
+    if (opened.current && !place) return
+    opened.current = true
+    if (place) radius.current?.focus({ preventScroll: true })
+    else select.current?.focus({ preventScroll: true })
     // Bring both the controls and the map into view when opened from the toolbar.
     panel.current?.scrollIntoView({ block: 'nearest' })
-  }, [])
+  }, [place])
 
   function choose(key: string) {
+    if (key === 'search') return findPlace()
     if (key === '') return setFilter(everywhere)
     if (key === 'city' && city) {
       setFilter({ area: '', circle: { center: city, km: km || 3, label: location, source: 'city' } })
@@ -66,7 +76,10 @@ export function AreaPanel({
   }
   function changeRadius(value: number) {
     if (!value || !anchor) return setFilter({ area })
-    setFilter({ area, circle: { center: anchor, km: value, label, source } })
+    setFilter({
+      area,
+      circle: circle ? { ...circle, km: value } : { center: anchor, km: value, label, source },
+    })
   }
 
   return (
@@ -94,6 +107,8 @@ export function AreaPanel({
             value={area ? 'area:' + area : circle?.source || ''}
           >
             <option value="">All areas</option>
+            <option value="search">Find an address or university…</option>
+            {place && <option value="place">{label}</option>}
             {!!allPins.length && (city || circle?.source === 'city') && (
               <option value="city">{location} · city center</option>
             )}
@@ -113,14 +128,15 @@ export function AreaPanel({
           </span>
           <input
             type="range"
+            ref={radius}
             aria-label="Radius"
-            min="0"
+            min={place ? 0.5 : 0}
             max="20"
             step="0.5"
             value={km}
             aria-valuetext={km ? km + ' kilometers' : area ? 'Neighborhood only' : 'Any distance'}
             aria-describedby="radius-note"
-            disabled={!anchor || !allPins.length}
+            disabled={!anchor || (!allPins.length && !circle)}
             onChange={(e) => changeRadius(Number(e.target.value))}
           />
         </label>
@@ -134,7 +150,7 @@ export function AreaPanel({
           <RotateCcw size={18} />
         </button>
       </div>
-      {view && !!allPins.length ? (
+      {view && (!!allPins.length || circle) ? (
         <AreaMap
           center={view}
           pin={circle?.center}
@@ -150,22 +166,23 @@ export function AreaPanel({
         <div className={styles.placeholder}>
           <MapPin size={30} />
           <strong>No pinned homes yet</strong>
-          <p>
-            Choose a neighborhood above. Add a map pin when saving a listing to enable radius search.
-          </p>
+          <p>Search for a place to set a radius. Add a pin when saving a listing to see it here.</p>
         </div>
       )}
       <div className={styles.summary}>
         <p id="radius-note">
-          {!allPins.length
-            ? 'Area filters include homes without a pin.'
-            : !anchor
-              ? 'No pin in this area. Choose another area or drop a pin.'
-              : circle
-                ? circle.source === 'area'
-                  ? 'Centered on the area’s shared pins. Distances are straight-line estimates.'
-                  : 'Straight-line distance from the selected center.'
-                : 'Choose an area or move the slider to search nearby.'}
+          {place && circle?.address && <strong className={styles.placeAddress}>{circle.address}</strong>}
+          {circle && !allPins.length
+            ? 'No pinned homes yet. Add a pin when saving a listing to see it here.'
+            : !allPins.length
+              ? 'Area filters include homes without a pin.'
+              : !anchor
+                ? 'No pin in this area. Choose another area or drop a pin.'
+                : circle
+                  ? circle.source === 'area'
+                    ? 'Centered on the area’s shared pins. Distances are straight-line estimates.'
+                    : 'Straight-line distance from the selected center.'
+                  : 'Choose an area or move the slider to search nearby.'}
         </p>
         <button className={styles.done} onClick={close}>
           <List size={16} aria-hidden />

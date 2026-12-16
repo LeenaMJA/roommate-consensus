@@ -24,6 +24,7 @@ import {
 } from 'lucide-react'
 import type { Board, Listing, Member } from '../lib/types'
 import { emptyFilters, fitLabels, money, selectListings, type Filters } from '../lib/listings'
+import { PlaceSearch, PlaceCredit } from './place-search'
 import { AreaPanel } from './area-panel'
 import { distanceKm, distanceLabel, everywhere, inArea, type AreaFilter, type Circle } from '../lib/geo'
 import { Avatar, Modal, Photo } from './common'
@@ -208,6 +209,7 @@ export function Listings(props: ListingProps) {
   const [mapOpen, setMapOpen] = useState(false)
   const [areaFilter, setAreaFilter] = useState<AreaFilter>(everywhere)
   const [highlight, setHighlight] = useState('')
+  const placeBox = useRef<HTMLInputElement>(null)
   const mapButton = useRef<HTMLButtonElement>(null)
   const { circle, area } = areaFilter
   const areaLabel = circle ? circle.km + ' km from ' + circle.label : area
@@ -325,6 +327,28 @@ export function Listings(props: ListingProps) {
         </div>
       )}
       <div className="toolbar" role="group" aria-label="Listing tools">
+        <div className="place-field">
+          <PlaceSearch
+            inputRef={placeBox}
+            near={board.listings.find((l) => l.point)?.point}
+            selected={circle?.source === 'place' ? circle.label : undefined}
+            clear={() => changeArea(everywhere)}
+            choose={(place, online) => {
+              changeArea({
+                area: '',
+                circle: {
+                  center: { ...place.point },
+                  km: circle?.km ?? 3,
+                  label: place.name,
+                  source: 'place',
+                  address: place.address,
+                  online,
+                },
+              })
+              setMapOpen(true)
+            }}
+          />
+        </div>
         <div className="searchbox">
           <Search size={19} />
           <span className="sr-only" id="search-tip">
@@ -441,6 +465,7 @@ export function Listings(props: ListingProps) {
             <X size={14} />
           </button>
         )}
+        {circle?.online && <PlaceCredit />}
         {active.map(({ key, label }) => (
           <button
             className="filter-chip"
@@ -484,6 +509,7 @@ export function Listings(props: ListingProps) {
             filter={areaFilter}
             setFilter={changeArea}
             close={closeMap}
+            findPlace={() => placeBox.current?.focus()}
             detail={detail}
             highlight={highlight}
             onHighlight={setHighlight}
@@ -925,7 +951,8 @@ function Comparison({
       <p className="caption">
         {circle && 'Straight-line distances from ' + circle.label + ' use shared listing pins. '}
         Commutes are estimates from the person who added each home. Prices stay in their original
-        currency. Group fit requires everyone’s consent and complete information.
+        currency. Group fit requires everyone’s consent and complete information.{' '}
+        {circle?.online && <PlaceCredit />}
       </p>
     </section>
   )

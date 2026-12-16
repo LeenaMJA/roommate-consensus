@@ -201,3 +201,12 @@
     outline: 3px solid Highlight;
   }
 }
+.placeAddress {
+  display: block;
+  color: var(--ink);
+  margin-bottom: 2px;
+  overflow-wrap: anywhere;
+}
+.summary p {
+  min-width: 0;
+}

@@ -17,7 +17,14 @@ export function distanceLabel(center: Point, point?: Point) {
   return distance > 0 && distance < 0.1 ? '<0.1 km' : distance.toFixed(1) + ' km'
 }
 
-export type Circle = { center: Point; km: number; label: string; source: 'area' | 'pin' | 'city' }
+export type Circle = {
+  center: Point
+  km: number
+  label: string
+  source: 'area' | 'pin' | 'city' | 'place'
+  address?: string
+  online?: boolean
+}
 export type AreaFilter = { area: string; circle?: Circle }
 export const everywhere: AreaFilter = { area: '' }
 export const areaKey = (name: string) => name.trim().toLowerCase()

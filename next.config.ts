@@ -1,4 +1,5 @@
 import type { NextConfig } from 'next'
+import { photonOrigin } from './lib/photon-origin'
 const nextConfig: NextConfig = {
   poweredByHeader: false,
   async headers() {
@@ -13,6 +14,7 @@ const nextConfig: NextConfig = {
             key: 'Content-Security-Policy',
             value:
               "base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; img-src 'self' data: https://tile.openstreetmap.org; font-src 'self'; connect-src 'self'" +
+              (photonOrigin ? ' ' + photonOrigin : '') +
               (process.env.NODE_ENV === 'development' ? ' ws:' : ''),
           },
         ],

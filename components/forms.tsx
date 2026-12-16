@@ -12,6 +12,7 @@ import {
   UserRoundPlus,
 } from 'lucide-react'
 import { Avatar, Currency } from './common'
+import { PlaceCredit, PlaceSearch } from './place-search'
 import { AreaMap } from './area-map'
 import { useCityCenter } from './city-center'
 import type { Board, Commands, ListingInput, Point, Preferences } from '../lib/types'
@@ -128,6 +129,8 @@ export function NewListing({
     : undefined
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [costs, setCosts] = useState<number[]>([])
+  const placeBox = useRef<HTMLInputElement>(null)
+  const [pinSource, setPinSource] = useState<{ name: string; online: boolean } | null>(null)
   const [pinOpen, setPinOpen] = useState(false)
   const city = useCityCenter(board.household.location)
   // A manual edit or Clear pin always takes precedence if city data arrives later.
@@ -158,6 +161,7 @@ export function NewListing({
   }, [costs, errors, exampleSelected, pinOpen, coordinates])
 
   function replacePin(point?: Point) {
+    setPinSource(null)
     setCoordinates(
       point ? { lat: point.lat.toString(), lng: point.lng.toString() } : { lat: '', lng: '' },
     )
@@ -232,6 +236,7 @@ export function NewListing({
             className="link"
             onClick={() => {
               pendingFocus.current = '[name="url"]'
+              setPinSource(null)
               setExampleSelected(true)
               setCosts([0, 1])
               setErrors({})
@@ -376,8 +381,24 @@ export function NewListing({
           </p>
           <div id="listing-pin" hidden={!pinOpen}>
             <p className={styles.pinHint}>
+              Pick a place to set the pin. Saving shares the coordinates with your household.
+            </p>
+            {pinOpen && (
+              <PlaceSearch
+                inputRef={placeBox}
+                near={center}
+                selected={pinSource?.name}
+                choose={(place, online) => {
+                  replacePin(place.point)
+                  setPinSource({ name: place.name, online })
+                  pendingFocus.current = '[name="lat"]'
+                }}
+              />
+            )}
+            {pinSource?.online && <PlaceCredit />}
+            <p className={styles.pinHint}>
               {center
-                ? 'Choose a spot on the map or enter coordinates.'
+                ? 'Adjust the pin on the map or enter coordinates.'
                 : 'Enter both coordinates to show the map.'}{' '}
               You can paste a latitude, longitude pair into either field.
             </p>
@@ -407,7 +428,10 @@ export function NewListing({
                   autoComplete="off"
                   error={errors[axis]}
                   value={axis === 'lat' ? lat : lng}
-                  onChange={(e) => setCoordinates({ lat, lng, [axis]: e.target.value })}
+                  onChange={(e) => {
+                    setPinSource(null)
+                    setCoordinates({ lat, lng, [axis]: e.target.value })
+                  }}
                 />
               ))}
             </div>
